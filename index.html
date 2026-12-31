@@ -10,7 +10,7 @@
 <title>盤勢站 · Market Monitor</title>
 <link rel="stylesheet" href="./tokens.css"><link rel="stylesheet" href="./base.css"><link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600;700&amp;family=Host+Grotesk:wght@400;600;700&amp;display=swap" media="print" onload="this.media='all'">
-<script defer src="./app.js?v=pages2"></script></head>
+<script defer src="./app.js?v=device1"></script></head>
 <body>
 <header><b><svg width="28" height="24" viewBox="0 0 28 24"><path d="M1 17L8 9L13 14L25 2M18 2H25V9M2 22H26" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>盤勢站</b>
 <span id="status" role="status">連線中</span>
@@ -22,25 +22,19 @@
 <main id="grid"></main>
 <section hidden id="editor"><nav><strong>編輯板塊</strong><button id="add">＋ 新增</button><button id="cancel">取消</button><button id="save">儲存</button></nav>
 <details id="provider">
-<summary>富果行情設定 <span id="keyState">讀取中</span></summary>
-<p>台北時間 09:00–13:30，台股個股和加權指數優先使用富果。無法取得時自動切回原來源。</p>
-<section id="livePicker" aria-label="即時訂閱">
-<strong>即時訂閱 <span id="liveCount"></span></strong>
-<p>最多 5 檔，含加權指數。其他台股每 10 秒更新。新增板塊請先儲存，再回來選擇。</p>
-<div id="liveChoices"></div>
-<button id="liveSave" type="button" disabled>套用訂閱</button>
-<span id="liveResult" role="status"></span>
-</section>
-<form id="keyForm" autocomplete="off">
-<label for="marketKey">富果行情 API Key</label>
+<summary>行情 API 設定 <span id="keyState"></span></summary>
+<p>輸入行情服務的 HTTPS 網址，也可以貼上完整的 /api/quotes 網址。請勿輸入金鑰。</p>
+<form id="keyForm" autocomplete="off" novalidate>
+<label for="endpoint">行情服務網址</label>
 <div class="keyControls">
-<input id="marketKey" type="password" placeholder="貼上 Token" autocomplete="new-password" autocapitalize="none" spellcheck="false" maxlength="2048" required>
+<input id="endpoint" type="url" inputmode="url" placeholder="https://" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512" required>
+<button id="testApi" type="button">測試連線</button>
 <button id="keySave" type="submit">驗證並儲存</button>
-<button id="keyClear" type="button" hidden>移除</button>
+<button id="keyClear" type="button">清除網址</button>
 </div>
-<p id="transport" hidden>目前使用 HTTP，金鑰傳送未加密，請在可信任的內網操作。</p>
+<p>只儲存在這台裝置的瀏覽器。清除網站資料後需重新設定。</p>
 <div role="status" id="keyResult"></div>
 </form>
-</details>
-<p>拖動 ⠿ 排序 · TXF 台指期 / t00 加權 / 台股數字 / 美股英文</p><button id="addVix">＋ 台指 VIX（VIXTWN）</button><div id="rows"></div></section>
+</details><div id="layoutFields">
+<p>拖動 ⠿ 排序 · TXF 台指期 / t00 加權 / 台股數字 / 美股英文</p><button id="addVix">＋ 台指 VIX（VIXTWN）</button><div id="rows"></div></div></section>
 </body></html>

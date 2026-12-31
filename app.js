@@ -1,6 +1,16 @@
 'use strict'
-const marketOrigin = location.origin === 'https://rayjfh.github.io'
-  ? 'https://ws.rayjfh.dpdns.org' : ''
+const storageKey='market-board.api.v1'
+function normalizeApi(value){
+  const url=new URL(value.trim())
+  if(url.protocol!=='https:' || url.username || url.password || /[?#]/.test(url.href) || url.href.length>512)
+    throw Error('網址須使用 HTTPS，且不得包含帳密、查詢參數或片段。')
+  return url.origin+url.pathname.replace(/\/+$/,'').replace(/\/api(?:\/quotes)?$/,'')
+}
+let marketOrigin=''
+try{
+  const stored=localStorage.getItem(storageKey)
+  if(stored)marketOrigin=normalizeApi(stored)
+}catch{}
 const $ = id => document.getElementById(id)
 const grid = $('grid'), rows = $('rows')
 const full = $('fullscreen'), root = document.documentElement
@@ -79,16 +89,16 @@ async function api(path,options={}){
   if(path==='config'){
     {
       try{
-        const r=await fetch(marketOrigin+'/api/config',{credentials:'omit',signal:AbortSignal.timeout(6000)})
+        const r=await fetch(marketOrigin+'/api/config',{credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(6000)})
         if(r.ok){
           const config=await r.json()
-          if(Array.isArray(config)&&config.length)return config
+          if(Array.isArray(config)&&config.length&&config.every(item=>typeof item?.symbol==='string'))return config
         }
       }catch{}
     }
     const data=await api('quotes').catch(()=>({}))
-    const order=['TXF','^SOX','t00','2330','2454','2308','2317','2409','3481','^DJI','^GSPC','^IXIC','NVDA','TSM','ANT','^VIX','VIXTWN']
-    return order.map(symbol=>({symbol,name:({'^SOX':'費半',t00:'加權指數',TXF:'台指期'})[symbol]||data[symbol]?.name||symbol,size:symbol==='TXF'?'l':'s'}))
+    return Object.keys(data).filter(s=>/^(t00|\^?[A-Z0-9][A-Z0-9.=-]{0,19})$/.test(s))
+      .slice(0,24).map(symbol=>({symbol,name:data[symbol]?.name||symbol,size:symbol==='TXF'?'l':'s'}))
   }
   const timeout=new AbortController()
   const abort=()=>timeout.abort()
@@ -96,7 +106,7 @@ async function api(path,options={}){
   options.signal?.addEventListener('abort',abort,{once:true})
   try{
     if(options.method && options.method!=='GET')throw Error('唯讀')
-    const res=await fetch(marketOrigin+'/api/'+path,{credentials:'omit',...options,signal:timeout.signal})
+    const res=await fetch(marketOrigin+'/api/'+path,{credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',...options,signal:timeout.signal})
     if(!res.ok)throw Error('HTTP '+res.status)
     return await res.json()
   }finally{
@@ -396,7 +406,7 @@ let streamLive=false
 function start(){
   streamLive=false
   stop()
-  if(document.hidden || editing || !config.length)return
+  if(!marketOrigin || document.hidden || editing || !config.length)return
   controller=new AbortController()
   const {signal}=controller
   let stream
@@ -509,24 +519,64 @@ function addRow({symbol='',name='',size='s'}={}){
   return code
 }
 const provider=$('provider')
-const keyInput=$('marketKey')
-const keyForm=$('keyForm')
-keyForm.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation()},true)
-$('transport').hidden=location.protocol==='https:'
-function readKeyState(){
-  $('keyState').textContent='試作版唯讀，沿用原站訂閱'
-  for(const el of keyForm.querySelectorAll('input,button')) el.disabled=true
-  $('liveSave').disabled=true
-}
-provider.ontoggle=()=>{if(!provider.open)keyInput.value=''}
-
-function mode(on){
-  if(keyForm.inert)return
-  if(on)readKeyState()
-  else{
-    provider.open=false
-    keyInput.value=''
+const endpoint=$('endpoint')
+const result=$('keyResult')
+let busyApi=false
+async function checkApi(save){
+  if(busyApi)return false
+  let base
+  try{base=normalizeApi(endpoint.value)}
+  catch{
+    result.textContent='請輸入有效的 HTTPS 網址，不含帳密、金鑰或查詢參數。'
+    endpoint.focus()
+    return false
   }
+  busyApi=true
+  $('editor').inert=true
+  result.textContent='正在測試行情服務…'
+  try{
+    const response=await fetch(base+'/api/quotes',{
+      credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
+      signal:AbortSignal.timeout(12000)
+    })
+    if(!response.ok)throw Error()
+    const data=await response.json()
+    const count=Object.values(data).filter(row=>Number.isFinite(row?.price)).length
+    if(Array.isArray(data)||!count)throw Error()
+    if(save){
+      try{localStorage.setItem(storageKey,base)}
+      catch{result.textContent='無法儲存，請允許瀏覽器使用網站儲存空間。';return false}
+    }
+    result.textContent='連線成功，取得 '+count+' 筆報價。'+(save?'已儲存。':'尚未儲存變更。')
+    return true
+  }catch{
+    result.textContent='未取得有效報價。請檢查網址、網路和跨來源讀取權限。'
+    return false
+  }finally{
+    busyApi=false
+    $('editor').inert=false
+  }
+}
+$('testApi').onclick=()=>checkApi(false)
+$('keyForm').onsubmit=async event=>{
+  event.preventDefault()
+  if(config.length)await saveEditor(true)
+  else if(await checkApi(true))location.reload()
+}
+$('keyClear').onclick=()=>{
+  if(!confirm('清除此裝置的行情網址？板塊配置會保留。'))return
+  try{localStorage.removeItem(storageKey);location.reload()}
+  catch{result.textContent='無法清除，請檢查網站儲存權限。'}
+}
+function mode(on){
+  if(busyApi)return
+  endpoint.value=marketOrigin
+  result.textContent=''
+  $('keyState').textContent=marketOrigin?'已設定':'尚未設定'
+  $('keyClear').hidden=!marketOrigin
+  $('layoutFields').hidden=!marketOrigin
+  $('editor').querySelector('nav').hidden=!marketOrigin
+  provider.open=on&&!marketOrigin
   editing=on
   grid.hidden=on
   $('editor').hidden=!on
@@ -535,6 +585,7 @@ function mode(on){
     stop()
     rows.replaceChildren()
     config.forEach(addRow)
+    originalLayout=JSON.stringify(layoutItems())
   }else{
     start()
   }
@@ -555,20 +606,37 @@ $('addVix').onclick=()=>{
   }
   addRow({symbol:'VIXTWN',name:'台指 VIX',size:'s'}).focus()
 }
-$('save').onclick=async()=>{
-  const items=Array.from(rows.children,row=>{
+function layoutItems(){
+  return Array.from(rows.children,row=>{
     const [name,code]=row.querySelectorAll('input')
     const s=code.value.trim().toUpperCase()
     return {symbol:s==='T00'?'t00':s,name:name.value.trim(),size:row.dataset.size}
   })
+}
+let originalLayout=''
+$('save').onclick=()=>saveEditor(false)
+async function saveEditor(forceCheck){
+  const items=layoutItems()
+  const changed=JSON.stringify(items)!==originalLayout
+  const saveEndpoint=forceCheck||endpoint.value.trim()!==marketOrigin
+  if(saveEndpoint&&!changed){
+    provider.open=true
+    if(await checkApi(true))location.reload()
+    return
+  }
   if(!items.length||items.length>24||items.some(i=>! /^(t00|\^?[A-Z0-9][A-Z0-9.=-]{0,19})$/.test(i.symbol))){
     alert('請保留 1 至 24 個板塊，並填入有效代號。')
     return
+  }
+  if(saveEndpoint){
+    provider.open=true
+    if(!await checkApi(true))return
   }
   $('editor').inert=true
   $('save').disabled=true
   try{
     localStorage.setItem('trialLayout',JSON.stringify(items))
+    if(saveEndpoint){location.reload();return}
     config=items
     nextChart=0
     buildCards()
@@ -581,15 +649,25 @@ $('save').onclick=async()=>{
   }
 }
 async function init(){
+  if(!marketOrigin){
+    showStatus('請設定行情網址',true)
+    mode(true)
+    return
+  }
   try{
-    config=JSON.parse(localStorage.getItem('trialLayout')||'null')||await api('config')
+    try{config=JSON.parse(localStorage.getItem('trialLayout')||'null')}catch{config=null}
+    if(!Array.isArray(config)||!config.length)config=await api('config')
+    if(!config.length)throw Error()
     buildCards()
     render()
     $('edit').disabled=false
     start()
   }catch{
     showStatus('設定讀取失敗',true)
-    setTimeout(init,10000)
+    $('edit').disabled=false
+    mode(true)
+    provider.open=true
+    result.textContent='設定讀取失敗，請測試或更換行情網址。'
   }
 }
 $('edit').disabled=true
