@@ -1,4 +1,6 @@
 'use strict'
+const marketOrigin = location.origin === 'https://rayjfh.github.io'
+  ? 'https://ws.rayjfh.dpdns.org' : ''
 const $ = id => document.getElementById(id)
 const grid = $('grid'), rows = $('rows')
 const full = $('fullscreen'), root = document.documentElement
@@ -77,7 +79,7 @@ async function api(path,options={}){
   if(path==='config'){
     {
       try{
-        const r=await fetch('/api/config',{credentials:'omit',signal:AbortSignal.timeout(6000)})
+        const r=await fetch(marketOrigin+'/api/config',{credentials:'omit',signal:AbortSignal.timeout(6000)})
         if(r.ok){
           const config=await r.json()
           if(Array.isArray(config)&&config.length)return config
@@ -94,7 +96,7 @@ async function api(path,options={}){
   options.signal?.addEventListener('abort',abort,{once:true})
   try{
     if(options.method && options.method!=='GET')throw Error('唯讀')
-    const res=await fetch('/api/'+path,{credentials:'omit',...options,signal:timeout.signal})
+    const res=await fetch(marketOrigin+'/api/'+path,{credentials:'omit',...options,signal:timeout.signal})
     if(!res.ok)throw Error('HTTP '+res.status)
     return await res.json()
   }finally{
@@ -407,7 +409,7 @@ function start(){
       return
     }
     if(stream || !window.EventSource)return
-    stream=new EventSource('/api/stream')
+    stream=new EventSource(marketOrigin+'/api/stream')
     stream.onopen=()=>{if(!signal.aborted){streamLive=true;render()}}
     stream.onerror=()=>{if(!signal.aborted){streamLive=false;render()}}
     stream.onmessage=e=>{
